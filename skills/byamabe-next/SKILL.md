@@ -95,6 +95,18 @@ git log --oneline -1 2>/dev/null
 ```
 
 ```
+# Check whether the last modules.md update flagged an architecture
+# review. byamabe-update-modules prints its flag to the session and
+# never commits it, so read what the update changed instead.
+LAST=$(git log -1 --format=%H -- modules.md 2>/dev/null)
+git log -1 --format='%h %ad %s' --date=short "$LAST" 2>/dev/null
+git diff "$LAST^" "$LAST" -- modules.md 2>/dev/null
+# Commits since then that may record an architecture review
+git log --format='%h %s' "$LAST"..HEAD -i -E \
+  --grep='architecture|improve-codebase' 2>/dev/null
+```
+
+```
 # Check for temporary files that signal work in progress
 ls plans/research*.md 2>/dev/null
 ls plans/prototype*.md 2>/dev/null
@@ -214,10 +226,31 @@ predates the merged PR.
 Position: Loop 2, Step 10 — run byamabe-update-modules.
 
 **State 14: Modules updated, architecture review flagged**
-Signal: modules.md updated after last merged PR, but
-byamabe-update-modules output flagged improve-codebase-
-architecture (check recent git commit messages for this signal
-or ask the user if they recall).
+Signal: modules.md updated after last merged PR, and that
+update made a change byamabe-update-modules flags for
+improve-codebase-architecture (its Step 6). Decide from the
+diff of the last commit to touch modules.md (the signal
+commands above), not from commit messages: the flag is printed
+to the session and never committed, so its absence from a
+message proves nothing. The update is flagged if it:
+- adds or extends any module's **Known design debt** section.
+  Formatters reflow paragraphs, so changed lines alone don't
+  tell you. Compare each module's design debt section before
+  the commit (`git show "$LAST^":modules.md`) with the section
+  after it, and look for a debt item that is new or has grown.
+  Rewording an existing item doesn't count.
+- adds an edge (`may_depend_on`) or an export
+  (`public_exports`) to the Structure map, or a new module.
+- records a boundary crossing, or an Interface that grew
+  enough to suggest the module is taking on more scope.
+
+Not flagged if an architecture review ran after that update: a
+later commit, or the update commit itself, that records a run
+of /improve-codebase-architecture (its ADRs, plan, or RFC
+issues). Read each matching commit message. A commit that only
+mentions the review, such as a drift report run "before the
+architecture review", doesn't count. If the diff is unclear,
+name the changes you found and ask the user one question.
 Position: Loop 2, Step 11 — run improve-codebase-architecture.
 
 **State 15: Cycle complete, ready for next feature**
@@ -647,8 +680,10 @@ missing}
 
 **Immediate next action**: Run /improve-codebase-architecture
 
-/byamabe-update-modules flagged architectural concerns from
-the last cycle. Run /improve-codebase-architecture before
+The last modules.md update ({commit}) made changes that
+/byamabe-update-modules flags: {each flagged change, with its
+module and one line on what it is}. Run
+/improve-codebase-architecture before
 starting the next feature to prevent technical debt from
 compounding.
 
